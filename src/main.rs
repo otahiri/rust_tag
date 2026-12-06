@@ -1,57 +1,7 @@
-
-use std::collections::HashMap;
-
 use bevy::{prelude::*};
+mod models;
+use models::{PlayerBundle, Player, Move};
 
-#[derive(Debug)]
-struct Move {
-    direction: Vec2
-}
-
-impl Move {
-    pub fn new(keys: &Res<ButtonInput<KeyCode>>) -> Self{
-        let mut direction = Vec2::ZERO;
-
-        if keys.pressed(KeyCode::KeyW) { direction.y += 1.0}
-        if keys.pressed(KeyCode::KeyS) { direction.y -= 1.0}
-        if keys.pressed(KeyCode::KeyA) { direction.x -= 1.0}
-        if keys.pressed(KeyCode::KeyD) { direction.x += 1.0}
-        Self {direction: direction}
-    }
-    pub fn apply_move(self, transform: &mut Mut<'_, Transform>, time: &Time){
-        let speed = 200.0;
-        if self.direction != Vec2::ZERO{
-        let delta = self.direction.normalize() * speed * time.delta_secs() ;
-            transform.translation.x += delta.x;
-            transform.translation.y += delta.y;
-        }
-    }
-    
-}
-
-
-#[derive(Debug, Component)]
-struct Player {}
-#[derive(Bundle)]
-struct PlayerBundle {
-    player: Player,
-    sprite: Sprite,
-    transform: Transform,
-}
-
-impl PlayerBundle {
-    pub fn new(x: f32, y: f32, color: Color) -> Self {
-        Self {
-            player: Player {},
-            sprite: Sprite {
-                color: color,
-                custom_size: Some(Vec2::splat(50.0)),
-                ..default()
-            },
-            transform: Transform::from_xyz(x, y, 30.0),
-        }
-    }
-}
 
 fn main() {
     let mut app = App::new();
@@ -65,7 +15,7 @@ pub fn spawn_player(
     mut command: Commands,
 ) {
     command.spawn(Camera2d);
-    command.spawn(PlayerBundle::new(10., 30., Color::srgb_u8(255, 0, 0)));
+    PlayerBundle::spawn(&mut command, (255, 0,0), (10., 20.));
 }
 
 fn move_player(
