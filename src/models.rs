@@ -8,7 +8,6 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 #[derive(Default, Resource)]
 pub struct PlayerMap(HashMap<u32, Entity>);
 
-
 #[derive(Debug, Serialize, Deserialize)]
 pub enum ClientMsg {
     Spawn,
@@ -39,7 +38,7 @@ pub enum ServerMsg {
     }
 }
 
-trait Transfer: Serialize + DeserializeOwned {
+pub trait Transfer: Serialize + DeserializeOwned {
     async fn send<T: AsyncWrite + Unpin>(self, mut writer: T) -> Result<(), Box<dyn std::error::Error>>{
         let byte = postcard::to_stdvec(&self)?;
         let size = (byte.len() as usize).to_be_bytes();
@@ -126,4 +125,30 @@ impl PlayerBundle {
     }
 }
 
+#[derive(Debug)]
+pub struct PlayerID {
+    player_vec: Vec<u32>,
+    last_id: u32
+}
+impl PlayerID {
+    pub fn new() -> Self{
+        Self { player_vec: Vec::new(), last_id: 0 }
+    }
+    pub fn add(&mut self) -> u32 {
+        let id = self.last_id;
+        self.player_vec.push(id);
+        self.last_id += 1;
+        id
+    }
+    pub fn remove(&mut self, id: u32) {
+        if let Some(pos) = self.player_vec.iter().position( |&x| x == id) {
+            self.player_vec.remove(pos);
+        }
+        self.last_id -= 1;
+
+    }
+    
+}
+
 impl<T:Serialize + DeserializeOwned> Transfer for T {}
+
