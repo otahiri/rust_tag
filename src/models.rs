@@ -1,24 +1,66 @@
 use std::collections::HashMap;
-
+use std::process::exit;
 use bevy::prelude::*;
+use serde::{de::DeserializeOwned};
+use serde::{Deserialize, Serialize};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 #[derive(Default, Resource)]
 pub struct PlayerMap(HashMap<u32, Entity>);
 
 
-#[derive(Debug)]
-pub enum State {
-    Spawn {
-        cord: (f64, f64),
-        color: (u8, u8, u8),
+#[derive(Debug, Serialize, Deserialize)]
+pub enum ClientMsg {
+    Spawn,
+    Move {
+        id: u32,
+        x: u32,
+        y: u32
+    },
+    Touch {
+        id: u32,
+        who: u32,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub enum ServerMsg {
+    Welcome{
+        id: u32,
     },
     Move {
-        dir: Vec2,
+        id: u32,
+        x: u32,
+        y: u32
     },
-    Collide {
-        it: u8,
-        new_it: u8,
-    },
+    Touch {
+        id: u32,
+        who: u32,
+    }
+}
+
+trait Transfer: Serialize + DeserializeOwned {
+    async fn send<T: AsyncWrite + Unpin>(self, mut writer: T) -> Result<(), Box<dyn std::error::Error>>{
+        let byte = postcard::to_stdvec(&self)?;
+        let size = (byte.len() as usize).to_be_bytes();
+        writer.write_all(&size).await?;
+        writer.write_all(&byte).await?;
+        Ok(())
+    }
+    async fn recv<T: AsyncRead + Unpin>(mut reader: T) -> Result<(), Box<dyn std::error::Error>>{
+        let mut size = [0u8; 4];
+        let Ok(_) = reader.read_exact(&mut size).await else {
+            exit(1);
+        };
+        let n_size = u32::from_be_bytes(size) as usize;
+        let mut buf = vec![0u8; n_size];
+        let Ok(_) = reader.read_exact(&mut buf).await else {
+            exit(1);
+        };
+        let new = postcard::from_bytes(&buf)?;
+        Ok(new)
+
+    }
 }
 
 #[derive(Debug)]
@@ -83,3 +125,5 @@ impl PlayerBundle {
         command.spawn(PlayerBundle::new(cords, Color::srgb_u8(r, g, b)));
     }
 }
+
+impl<T:Serialize + DeserializeOwned> Transfer for T {}

@@ -1,5 +1,5 @@
+use rust_tag::models;
 use bevy::{prelude::*};
-mod models;
 use models::{PlayerBundle, Player, Move};
 
 
