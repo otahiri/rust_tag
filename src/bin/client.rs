@@ -1,9 +1,12 @@
-use rust_tag::models;
+use rust_tag::models::{self, ClientMsg};
 use bevy::{prelude::*};
 use models::{PlayerBundle, Player, Move};
 
 
-fn main() {
+
+
+#[tokio::main]
+async fn main() {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins);
     app.add_systems(Startup, spawn_player);
@@ -15,7 +18,9 @@ pub fn spawn_player(
     mut command: Commands,
 ) {
     command.spawn(Camera2d);
-    PlayerBundle::spawn(&mut command, (255, 0,0), (10., 20.));
+    let id = 0;
+    let msg = ClientMsg::Spawn;
+    PlayerBundle::spawn(&mut command, (255, 0,0), (10., 20.), id);
 }
 
 fn move_player(

@@ -8,14 +8,15 @@ use tokio::net::TcpListener;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>>{
     let mut players: PlayerID = PlayerID::new();
-    let listener = TcpListener::bind("127.0.0.1::6988").await?;
+    let listener = TcpListener::bind("127.0.0.1:6988").await?;
     loop {
-        let (mut socket, addrs) = listener.accept().await?;
+        let (socket, _) = listener.accept().await?;
+        let (mut reader, writer) = socket.into_split();
         let mut n_buf = [0u8; 4];
-        socket.read_exact(&mut n_buf).await?;
+        reader.read_exact(&mut n_buf).await?;
         let size = u32::from_be_bytes(n_buf) as usize;
         let mut buf = vec![0u8; size];
-        let Ok(_) = socket.read_exact(&mut buf).await else {
+        let Ok(_) = reader.read_exact(&mut buf).await else {
 
             continue;
         };
@@ -29,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>>{
             ClientMsg::Spawn => {
                 let id =players.add();
                 let resp = ServerMsg::Welcome { id };
-                resp.send(socket).await?;
+                resp.send(writer).await?;
             },
             ClientMsg::Touch { id, who } => {},
             ClientMsg::Move { id, x, y } => {},
