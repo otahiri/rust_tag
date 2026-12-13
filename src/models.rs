@@ -1,12 +1,14 @@
 use std::sync::Mutex;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, tasks::futures_lite::io::WriteHalf};
 use tokio::{
     self,
-    net::UdpSocket,
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
 };
 
+use serde::{Serialize, Deserialize, de::DeserializeOwned};
 #[derive(Resource)]
 pub struct Network {
     sender: UnboundedSender<Vec<u8>>,
@@ -18,38 +20,49 @@ impl Default for Network {
         let (from_send, from_recv) = unbounded_channel::<Vec<u8>>();
         let (to_send, mut to_rec) = unbounded_channel::<Vec<u8>>();
         tokio::spawn(async move {
-            let socket: UdpSocket = UdpSocket::bind("0.0.0.0").await.expect("could not connect");
-            socket
-                .connect("127.0.0.1:6980")
+            let stream: TcpStream = TcpStream::connect("127.0.0.1:6980")
                 .await
-                .expect("could not connect to the sever");
-            let mut buf = vec![0u8; 1024];
-            loop {
-                tokio::select! {
-                    res = to_rec.recv() => match res {
-                            Some(bytes) => {
-                                if socket.send(&bytes).await.is_err() {
-                                    eprintln!("could not read");
-                                }
-                            },
-                            None => {
-                                break;
+                .expect("could not connect");
+            let (mut reader, mut writer) = stream.into_split();
+            tokio::spawn(async move {
+                loop {
+                    let res = to_rec.recv().await;
+                    match res {
+                        Some(bytes) => {
+                            if writer.write_u32(size_of::<Vec<u8>>() as u32).await.is_err() {
+                                eprintln!("could not connect");
+                                    break;
+                            };
+                            if writer.write_all(&bytes.to_vec()).await.is_err() {
+                                eprintln!("could not read");
                             }
-
-                        },
-                    msg = socket.recv_from(&mut buf) => match msg {
-
-                        Ok((n, addres)) => {
-                            if let Ok(_) = from_send.send(buf[..n].to_vec()) {
+                        }
+                        None => {
+                            eprintln!("failed to read");
+                            break;
+                        }
+                    };
+                }
+            });
+            tokio::spawn(async move {
+                loop {
+                    let n = reader.read_u32().await;
+                    match n {
+                        Ok(0) | Err(_) => {
+                            eprintln!("could not write");
+                            break;
+                        }
+                        Ok(n) => {
+                            let mut buf = vec![0u8; n as usize];
+                            let _ = reader.read_exact(&mut buf).await;
+                            let addres = reader.peer_addr().expect("could not get the peer addres");
+                            if let Ok(_) = from_send.send(buf[..n as usize].to_vec()) {
                                 println!("got stuff from {}", addres);
                             };
                         }
-                        Err(_) => {
-                            break;
-                        }
                     }
                 }
-            }
+            });
         });
 
         Self {
@@ -59,21 +72,13 @@ impl Default for Network {
     }
 }
 
-impl Network {
-    pub fn send(&self, data: Vec<u8>) {
-        let _ = self.sender.send(data);
+pub trait Transmit {
+    fn send<T: Serialize>(packet: T, writer: WriteHalf<Vec<u8>>){
+        todo!()
     }
-    pub async fn recv(&mut self) -> Vec<u8> {
-        if let Ok(mut guard) = self.receiver.try_lock() {
-            if let Some(res) = guard.recv().await {
-                res
-            } else {
-                eprintln!("could not recv packet");
-                return Vec::new();
-            }
-        } else {
-            eprintln!("could not lock");
-            return Vec::new();
-        }
+    
+    fn recv<T: DeserializeOwned>( writer: WriteHalf<Vec<u8>>) -> Result<T, Box<dyn std::error::Error>>{
+        todo!()
     }
 }
+impl <T: Serialize + DeserializeOwned>Transmit for T { }
