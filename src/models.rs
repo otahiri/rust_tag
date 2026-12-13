@@ -1,6 +1,9 @@
 use std::sync::Mutex;
 
-use bevy::{prelude::*, tasks::futures_lite::io::WriteHalf};
+use bevy::{
+    prelude::*,
+    tasks::futures_lite::io::{ReadHalf, WriteHalf},
+};
 use tokio::{
     self,
     io::{AsyncReadExt, AsyncWriteExt},
@@ -8,7 +11,7 @@ use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
 };
 
-use serde::{Serialize, Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 #[derive(Resource)]
 pub struct Network {
     sender: UnboundedSender<Vec<u8>>,
@@ -31,7 +34,7 @@ impl Default for Network {
                         Some(bytes) => {
                             if writer.write_u32(size_of::<Vec<u8>>() as u32).await.is_err() {
                                 eprintln!("could not connect");
-                                    break;
+                                break;
                             };
                             if writer.write_all(&bytes.to_vec()).await.is_err() {
                                 eprintln!("could not read");
@@ -73,12 +76,29 @@ impl Default for Network {
 }
 
 pub trait Transmit {
-    fn send<T: Serialize>(packet: T, writer: WriteHalf<Vec<u8>>){
-        todo!()
+    fn send<T: Serialize + DeserializeOwned>(packet: T, writer: UnboundedSender<Vec<u8>>) {
+        let bytes = postcard::to_allocvec(&packet).expect("could not encode");
+        if  writer.send(bytes).is_err() {
+            eprintln!("could not send packet");
+            return;
+        }
     }
-    
-    fn recv<T: DeserializeOwned>( writer: WriteHalf<Vec<u8>>) -> Result<T, Box<dyn std::error::Error>>{
-        todo!()
+
+    fn recv<T: Serialize + DeserializeOwned>(
+        reader: UnboundedReceiver<Vec<u8>>,
+    ) -> Result<T, Box<dyn std::error::Error>> {
+        // let size = reader.try_recv();
+        // match size {
+        //     Ok(0) | Err(_) => {
+        //         eprintln!("file is empty");
+        //     }
+        //     Ok(n) => {
+        //         let res = postcard::from_bytes(&reader.try_recv().expect("could not read").to_vec());
+        //         return 
+        //     }
+        //
+        //
+        // }
     }
 }
-impl <T: Serialize + DeserializeOwned>Transmit for T { }
+impl<T: Serialize + DeserializeOwned> Transmit for T {}
