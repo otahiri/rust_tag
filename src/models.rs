@@ -1,9 +1,6 @@
-use std::sync::Mutex;
+use std::{error::Error, sync::Mutex};
 
-use bevy::{
-    prelude::*,
-    tasks::futures_lite::io::{ReadHalf, WriteHalf},
-};
+use bevy::{gltf::gltf::json::deserialize, prelude::*};
 use tokio::{
     self,
     io::{AsyncReadExt, AsyncWriteExt},
@@ -11,7 +8,40 @@ use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
 };
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Serialize, de::DeserializeOwned, Deserialize};
+
+
+pub enum PlayerState {
+    Active{},
+    AwaitingID{}
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum ClientMSG {
+    Spawn{},
+    Move {
+        x: u32,
+        y: u32,
+    },
+    Talk
+    {
+        s: String,
+    },
+ } 
+
+#[derive(Serialize, Deserialize)]
+pub enum ServerRES {
+    Hello {id: u32},
+    Move {
+        x: u32,
+        y: u32,
+    },
+    Talk
+    {
+        s: String,
+    },
+ } 
+
 #[derive(Resource)]
 pub struct Network {
     sender: UnboundedSender<Vec<u8>>,
@@ -75,30 +105,56 @@ impl Default for Network {
     }
 }
 
-pub trait Transmit {
-    fn send<T: Serialize + DeserializeOwned>(packet: T, writer: UnboundedSender<Vec<u8>>) {
-        let bytes = postcard::to_allocvec(&packet).expect("could not encode");
-        if  writer.send(bytes).is_err() {
+pub trait Transmit: DeserializeOwned + Serialize {
+    fn send(self, writer: &UnboundedSender<Vec<u8>>) {
+        let bytes = postcard::to_allocvec(&self).expect("could not encode");
+        if writer.send(bytes).is_err() {
             eprintln!("could not send packet");
-            return;
         }
     }
 
-    fn recv<T: Serialize + DeserializeOwned>(
-        reader: UnboundedReceiver<Vec<u8>>,
-    ) -> Result<T, Box<dyn std::error::Error>> {
-        // let size = reader.try_recv();
-        // match size {
-        //     Ok(0) | Err(_) => {
-        //         eprintln!("file is empty");
-        //     }
-        //     Ok(n) => {
-        //         let res = postcard::from_bytes(&reader.try_recv().expect("could not read").to_vec());
-        //         return 
-        //     }
-        //
-        //
-        // }
+    fn recv(
+        reader: &Mutex<UnboundedReceiver<Vec<u8>>>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let lock = reader.lock();
+        match lock {
+            Ok(mut n) => {
+                let res = n.try_recv()?;
+                let out = postcard::from_bytes(&res)?;
+                Ok(out)
+            }
+            Err(e) => {
+                Err(e.to_string().into())
+            }
+    }
     }
 }
 impl<T: Serialize + DeserializeOwned> Transmit for T {}
+
+#[derive(Resource)]
+pub struct  Player {
+    x: u32,
+    y: u32,
+    id: u32,
+    state: PlayerState,
+}
+
+impl Player {
+    pub fn spawn(&mut self, net: &Network) {
+        let msg = ClientMSG::Spawn {};
+        msg.send(&net.sender);
+    }
+    pub fn new(net: &Network) -> Self {
+        
+        let mut out =Self {
+            x: 0,
+            y: 0,
+            id: 0,
+            state: PlayerState::AwaitingID{}
+
+        };
+        out.spawn(net);
+        out
+    }
+    
+}

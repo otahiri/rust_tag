@@ -1,6 +1,5 @@
-use rust_tag::models::{self, ClientMsg};
+use rust_tag::models::{self, Network, Action};
 use bevy::{prelude::*};
-use models::{PlayerBundle, Player, Move};
 
 
 
@@ -9,6 +8,7 @@ use models::{PlayerBundle, Player, Move};
 async fn main() {
     let mut app = App::new();
     app.add_plugins(DefaultPlugins);
+    app.init_resource::<Network>();
     app.add_systems(Startup, spawn_player);
     app.add_systems(Update, move_player);
     app.run();
@@ -19,7 +19,6 @@ pub fn spawn_player(
 ) {
     command.spawn(Camera2d);
     let id = 0;
-    let msg = ClientMsg::Spawn;
     PlayerBundle::spawn(&mut command, (255, 0,0), (10., 20.), id);
 }
 
